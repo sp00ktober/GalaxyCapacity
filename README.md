@@ -5,7 +5,7 @@ Lets Dyson Sphere Program hold galaxies of up to 2048 stars.
 The game sizes its tables for 255 stars. This mod sizes them from the galaxy that is made or loaded, never below the game's own
 size, so a galaxy of up to 255 stars costs and looks what it does without the mod.
 
-[Titan Worlds](https://github.com/sp00ktober/TitanWorlds) makes the bigger galaxies; this mod only raises its star limit (255
+[Titan Worlds](https://github.com/TomSunSoya/TitanWorlds) makes the bigger galaxies; this mod only raises its star limit (255
 without this mod) when both are loaded. Titan Worlds and MultiSun work without it, at 255 stars. The mod depends on neither.
 
 ## What it changes
@@ -28,7 +28,7 @@ stay the game's size. From 256 stars up, the walk can place more stars than the 
 - Stars past index 127 share a physics chunk with a star 128 lower; the game's raycast copes with that.
 
 ## Build
-- Clone and build [Titan Worlds](https://github.com/sp00ktober/TitanWorlds) (a build with `StarCapacity`) into `../TitanWorlds`,
+- Clone and build [Titan Worlds](https://github.com/TomSunSoya/TitanWorlds) (a build with `StarCapacity`) into `../TitanWorlds`,
   or set `TitanWorldsDist=<folder of its build>`.
 - `scripts/build.sh` builds `dist/GalaxyCapacity` and runs the tests on the installed game's code (`GameDir`; from the modding
   folder's `scripts/env.sh` when this sits in its `mods/`). A test fails once a game update changes a limit this relies on.
