@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.bundle binary
+*.dxbc binary
+*.png binary
