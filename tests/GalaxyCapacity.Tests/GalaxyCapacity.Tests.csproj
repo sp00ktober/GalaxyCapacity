@@ -1,0 +1,15 @@
+<Project Sdk="MSTest.Sdk/3.8.2">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <NoWarn>$(NoWarn);MSB3277</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The plugin's code without the parts that need BepInEx's generated plugin info; the game's own assemblies are the installed ones. -->
+    <Compile Include="../../src/GalaxyCapacity/**/*.cs" Exclude="../../src/GalaxyCapacity/obj/**;../../src/GalaxyCapacity/bin/**;../../src/GalaxyCapacity/Plugin.cs;../../src/GalaxyCapacity/PatchInstaller.cs" />
+    <Reference Include="Assembly-CSharp" HintPath="$(Managed)/Assembly-CSharp.dll" />
+    <Reference Include="UnityEngine" HintPath="$(Managed)/UnityEngine.dll" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(Managed)/UnityEngine.CoreModule.dll" />
+    <Reference Include="TitanWorlds" HintPath="$(TitanWorldsDist)/TitanWorlds.dll" />
+    <PackageReference Include="HarmonyX" Version="2.5.5" />
+  </ItemGroup>
+</Project>
