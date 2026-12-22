@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Reflection.Emit;
+using GalaxyCapacity.Patches;
 using GalaxyCapacity.Tests.Support;
 using HarmonyLib;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -15,6 +16,22 @@ public class GameLimitTests
 {
     private const int Stars = 2048;
     private const int LastAstroId = Stars * Sizing.AstrosPerStar + Sizing.AstrosPerStar - 1;
+
+    // L7: the speed tip table grows before each method that fills it; a new filler would index past it.
+    [TestMethod]
+    public void OnlyThePatchedMethodsFillTheSpeedTipTable()
+    {
+        CollectionAssert.AreEqual(new[] { "AddEntryDataWithFactory" }, Callers("AddSubTipEntryData"));
+        CollectionAssert.AreEqual(SpeedTipPatches.Fillers.OrderBy(name => name, StringComparer.Ordinal).ToArray(), Callers("AddEntryDataWithFactory"));
+    }
+
+    private static string[] Callers(string name)
+    {
+        var callee = AccessTools.Method(typeof(UIReferenceSpeedTip), name);
+        return AccessTools.GetDeclaredMethods(typeof(UIReferenceSpeedTip)).Where(method => method.GetMethodBody() != null)
+            .Where(method => IlReader.Read(method).Any(instruction => instruction.Calls(callee))).Select(method => method.Name)
+            .OrderBy(caller => caller, StringComparer.Ordinal).ToArray();
+    }
 
     // L3: the nearest-star distance table is indexed by star index.
     [TestMethod]

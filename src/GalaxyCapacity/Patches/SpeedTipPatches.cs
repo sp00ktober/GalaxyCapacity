@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 
@@ -10,7 +11,16 @@ internal static class SpeedTipPatches
 {
     internal static readonly FieldInfo Table = AccessTools.Field(typeof(UIReferenceSpeedTip), "loadedSubTipDatas");
 
-    [HarmonyPatch(typeof(UIReferenceSpeedTip), nameof(UIReferenceSpeedTip.SetSubTip))]
+    // The methods that fill the table (SpeedTipTests checks there are no others).
+    internal static readonly string[] Fillers = { nameof(UIReferenceSpeedTip.SetTip), nameof(UIReferenceSpeedTip.SetSubTip) };
+
+    [HarmonyTargetMethods]
+    internal static IEnumerable<MethodBase> Targets()
+    {
+        foreach (var name in Fillers)
+            yield return Il.Own(typeof(UIReferenceSpeedTip), name);
+    }
+
     [HarmonyPrefix]
     internal static void GrowFromGalaxy(UIReferenceSpeedTip __instance) => Grow(__instance, GameMain.galaxy);
 
