@@ -43,6 +43,33 @@ internal static class Il
 
     internal static CodeInstruction This() => new(OpCodes.Ldarg_0);
 
+    // HarmonyX 2.6 to 2.11 (BepInEx 5.4.20 and later) drops a leave next to an exception block marker and lets the block's own end
+    // jump to the block's end (BepInEx/HarmonyX#96), so a lock at the end of a loop no longer jumps back to the loop's head. A nop
+    // after each such leave keeps it, as 2.12 does; the extra leave behind it is never reached. Not needed once BepInEx ships 2.12.
+    internal static List<CodeInstruction> KeepLeaves(List<CodeInstruction> code)
+    {
+        for (var index = code.Count - 1; index >= 0; index--)
+        {
+            var leave = code[index];
+            if (leave.opcode != OpCodes.Leave && leave.opcode != OpCodes.Leave_S)
+                continue;
+            if (leave.blocks.Any(block => block.blockType != ExceptionBlockType.EndExceptionBlock))
+                throw new InvalidOperationException("a leave starts an exception block");
+            var next = index + 1 < code.Count ? code[index + 1] : null;
+            if (leave.blocks.Count == 0 && (next == null || next.blocks.Count == 0))
+                continue;
+            var added = new List<CodeInstruction> { new(OpCodes.Nop) };
+            // A leave that ends a handler gives its end markers to a second nop, so the first one keeps them off its neighbour.
+            if (leave.blocks.Count > 0)
+            {
+                added.Add(new CodeInstruction(OpCodes.Nop) { blocks = leave.blocks });
+                leave.blocks = new List<ExceptionBlock>();
+            }
+            code.InsertRange(index + 1, added);
+        }
+        return code;
+    }
+
     // The local a ldloc names, or -1.
     internal static int LoadedLocal(CodeInstruction instruction)
     {

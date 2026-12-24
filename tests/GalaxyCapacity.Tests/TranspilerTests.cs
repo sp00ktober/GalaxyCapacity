@@ -18,12 +18,14 @@ public class TranspilerTests
     private delegate IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> code);
 
     // Sites and the instructions added at each; Anchor is what the game's instruction before the addition must be.
-    private sealed record Case(string Name, MethodBase Target, Transpiler Run, int Sites, int Added, MethodInfo Helper, Func<CodeInstruction, bool> Anchor);
+    // Nops: how many nops KeepLeaves adds.
+    private sealed record Case(string Name, MethodBase Target, Transpiler Run, int Sites, int Added, MethodInfo Helper, Func<CodeInstruction, bool> Anchor,
+        int Nops = 0);
 
     private static MethodInfo Own(Type type, string name) => AccessTools.Method(type, name);
 
-    private static Case Constant(string name, MethodBase target, Transpiler run, int sites, int added, MethodInfo helper, int value) =>
-        new(name, target, run, sites, added, helper, instruction => instruction.LoadsConstant(value));
+    private static Case Constant(string name, MethodBase target, Transpiler run, int sites, int added, MethodInfo helper, int value, int nops = 0) =>
+        new(name, target, run, sites, added, helper, instruction => instruction.LoadsConstant(value), nops);
 
     private static IEnumerable<Case> Cases()
     {
@@ -31,7 +33,7 @@ public class TranspilerTests
         yield return new("CreateGalaxy", AccessTools.Method(typeof(UniverseGen), nameof(UniverseGen.CreateGalaxy), new[] { typeof(GameDesc) }),
             GalaxyTablePatches.GrowWithStars, 1, 2, Own(typeof(Needs), nameof(Needs.GrowGalaxyTables)), instruction => instruction.StoresField(stars));
         yield return Constant("ImportRuntimeData", AccessTools.Method(typeof(GalaxyData), nameof(GalaxyData.ImportRuntimeData)),
-            GalaxyTablePatches.ImportAllPlanets, 2, 2, Own(typeof(Needs), nameof(Needs.ImportLoop)), Sizing.GameAstroPoses);
+            GalaxyTablePatches.ImportAllPlanets, 2, 2, Own(typeof(Needs), nameof(Needs.ImportLoop)), Sizing.GameAstroPoses, nops: 1);
         yield return Constant("CreateGalaxyAstroBuffer", AccessTools.Method(typeof(SectorModel), nameof(SectorModel.CreateGalaxyAstroBuffer)),
             SectorModelPatches.SizeFromGalaxy, SectorModelPatches.Sites, 2, Own(typeof(Needs), nameof(Needs.PoseTable)), Sizing.GameAstroPoses);
         yield return Constant("SetForNewGame", AccessTools.Method(typeof(SpaceSector), nameof(SpaceSector.SetForNewGame)),
@@ -57,16 +59,20 @@ public class TranspilerTests
         Check.IsNotNull(item.Target, "target not found");
         var original = IlReader.Read(item.Target);
         var result = item.Run(IlReader.Read(item.Target)).ToList();
-        Check.AreEqual(original.Count + item.Sites * item.Added, result.Count);
+        Check.AreEqual(original.Count + item.Sites * item.Added + item.Nops, result.Count);
         // Every game instruction stays, in order: what is not one of them was added.
         var added = new List<int>();
+        var nops = 0;
         for (int at = 0, next = 0; at < result.Count; at++)
         {
             if (next < original.Count && result[at].opcode == original[next].opcode && Equals(result[at].operand, original[next].operand))
                 next++;
+            else if (result[at].opcode == OpCodes.Nop)
+                nops++;
             else
                 added.Add(at);
         }
+        Check.AreEqual(item.Nops, nops);
         Check.AreEqual(item.Sites * item.Added, added.Count);
         Check.AreEqual(item.Sites, result.Count(instruction => instruction.Calls(item.Helper)));
         // Each addition is a run that follows the game's anchor right away.
@@ -87,6 +93,50 @@ public class TranspilerTests
         var code = IlReader.Read(item.Target);
         code.RemoveAt(code.FindIndex(instruction => item.Anchor(instruction)));
         Check.ThrowsExactly<InvalidOperationException>(() => _ = item.Run(code).ToList());
+    }
+
+    [TestMethod]
+    [DynamicData(nameof(Names))]
+    public void KeepsEveryLeave(string name)
+    {
+        var item = Find(name);
+        Check.AreEqual(0, MisroutedLeaves(item.Run(IlReader.Read(item.Target)).ToList()));
+    }
+
+    [TestMethod]
+    public void TheImportLoopEndsInALeaveHarmonyMisroutes() =>
+        Check.AreEqual(1, MisroutedLeaves(IlReader.Read(AccessTools.Method(typeof(GalaxyData), nameof(GalaxyData.ImportRuntimeData)))));
+
+    // Leaves HarmonyX 2.9.0 drops (next to an exception block marker) that jump elsewhere than the leave it emits in their place, to the
+    // end of their block; where it emits none, every dropped leave counts.
+    private static int MisroutedLeaves(List<CodeInstruction> code)
+    {
+        static bool Is(CodeInstruction instruction, ExceptionBlockType type) => instruction.blocks.Any(block => block.blockType == type);
+        var count = 0;
+        for (var index = 0; index < code.Count; index++)
+        {
+            var leave = code[index];
+            var next = index + 1 < code.Count ? code[index + 1] : null;
+            if ((leave.opcode != OpCodes.Leave && leave.opcode != OpCodes.Leave_S) || (leave.blocks.Count == 0 && (next?.blocks.Count ?? 0) == 0))
+                continue;
+            var endsBlock = Is(leave, ExceptionBlockType.EndExceptionBlock) || next != null && (Is(next, ExceptionBlockType.BeginCatchBlock) ||
+                Is(next, ExceptionBlockType.BeginFinallyBlock) || Is(next, ExceptionBlockType.BeginFaultBlock) || Is(next, ExceptionBlockType.BeginExceptFilterBlock));
+            var end = Is(leave, ExceptionBlockType.EndExceptionBlock) ? index : -1;
+            for (int at = index + 1, depth = 0; end < 0 && at < code.Count; at++)
+                foreach (var block in code[at].blocks)
+                {
+                    if (block.blockType == ExceptionBlockType.BeginExceptionBlock)
+                        depth++;
+                    else if (block.blockType == ExceptionBlockType.EndExceptionBlock && depth-- == 0)
+                    {
+                        end = at;
+                        break;
+                    }
+                }
+            if (!endsBlock || end + 1 >= code.Count || !code[end + 1].labels.Contains((Label)leave.operand))
+                count++;
+        }
+        return count;
     }
 
     [TestMethod]

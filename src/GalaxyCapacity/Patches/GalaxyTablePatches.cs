@@ -31,9 +31,11 @@ internal static class GalaxyTablePatches
         return list;
     }
 
-    // The runtime import stops after 25600 planets: its loops get the galaxy's planet count as their bound.
+    // The runtime import stops after 25600 planets: its loops get the galaxy's planet count as their bound. Its first loop ends
+    // in a lock, whose leave jumps back to the loop's head.
     [HarmonyPatch(typeof(GalaxyData), nameof(GalaxyData.ImportRuntimeData))]
     [HarmonyTranspiler]
     internal static IEnumerable<CodeInstruction> ImportAllPlanets(IEnumerable<CodeInstruction> code) =>
-        Il.HelpConstant(code, Sizing.GameAstroPoses, 2, "GalaxyData.ImportRuntimeData", AccessTools.Method(typeof(Needs), nameof(Needs.ImportLoop)), Il.This());
+        Il.KeepLeaves(Il.HelpConstant(code, Sizing.GameAstroPoses, 2, "GalaxyData.ImportRuntimeData",
+            AccessTools.Method(typeof(Needs), nameof(Needs.ImportLoop)), Il.This()));
 }

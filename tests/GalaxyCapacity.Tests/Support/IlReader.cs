@@ -59,6 +59,21 @@ internal static class IlReader
         }
         foreach (var (offset, label) in labels)
             list[starts.IndexOf(offset)].labels.Add(label);
+        // Exception blocks as HarmonyX 2.9.0 marks them, per clause: its try's start, its handler's last instruction, its handler's start.
+        int At(int offset) => starts.IndexOf(offset);
+        foreach (var clause in method.GetMethodBody().ExceptionHandlingClauses)
+        {
+            list[At(clause.TryOffset)].blocks.Add(new ExceptionBlock(ExceptionBlockType.BeginExceptionBlock));
+            list[starts.FindLastIndex(start => start < clause.HandlerOffset + clause.HandlerLength)].blocks.Add(new ExceptionBlock(ExceptionBlockType.EndExceptionBlock));
+            var (at, begin) = clause.Flags switch
+            {
+                ExceptionHandlingClauseOptions.Clause => (At(clause.HandlerOffset), new ExceptionBlock(ExceptionBlockType.BeginCatchBlock, clause.CatchType)),
+                ExceptionHandlingClauseOptions.Filter => (At(clause.FilterOffset), new ExceptionBlock(ExceptionBlockType.BeginExceptFilterBlock)),
+                ExceptionHandlingClauseOptions.Finally => (At(clause.HandlerOffset), new ExceptionBlock(ExceptionBlockType.BeginFinallyBlock)),
+                _ => (At(clause.HandlerOffset), new ExceptionBlock(ExceptionBlockType.BeginFaultBlock))
+            };
+            list[at].blocks.Add(begin);
+        }
         return list;
     }
 }
