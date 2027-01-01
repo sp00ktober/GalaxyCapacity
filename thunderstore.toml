@@ -18,7 +18,7 @@ outdir = "./dist/package"
 
 [[build.copy]]
 source = "./dist/GalaxyCapacity"
-target = "./plugins"
+target = "./plugins/GalaxyCapacity"
 
 [[build.copy]]
 source = "./LICENSE"
@@ -31,4 +31,4 @@ target = "./"
 [publish]
 repository = "https://thunderstore.io"
 communities = ["dyson-sphere-program"]
-categories = ["tweaks", "libraries"]
+categories = ["environment"]
